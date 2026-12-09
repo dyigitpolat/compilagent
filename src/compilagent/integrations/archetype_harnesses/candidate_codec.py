@@ -292,14 +292,52 @@ SOURCE_CODEC = SourceCodec()
 LEVER_CODEC = LeverCodec()
 
 
-def codec_for_context(context: dict[str, Any]) -> SourceCodec | LeverCodec:
-    """Pick the candidate representation from the derived SearchSpace.
+#: Codecs supplied by out-of-tree backends, keyed by backend id. A backend
+#: whose candidates are source modules of another kind than Triton kernels
+#: (for example a model rewrite) registers its own codec here, so every
+#: archetype protocol asks for, parses and feeds back its candidates in that
+#: backend's own words while the protocol topology stays unchanged.
+_REGISTERED_CODECS: dict[str, Any] = {}
 
-    LEVER mode iff the space advertises levers and none of them is the
+
+def register_codec(backend_id: str, codec: Any) -> None:
+    """Bind ``codec`` (a `CandidateCodec`) to every session of ``backend_id``."""
+
+    missing = [
+        name
+        for name in (
+            "extract",
+            "propose_args",
+            "normalize",
+            "rejection_feedback",
+            "feedback_for_run_result",
+            "base_prompt",
+        )
+        if not callable(getattr(codec, name, None))
+    ]
+    if missing:
+        raise TypeError(f"codec for `{backend_id}` lacks {missing}")
+    _REGISTERED_CODECS[str(backend_id)] = codec
+
+
+def unregister_codec(backend_id: str) -> None:
+    """Drop a registered codec; safe to call when none is registered."""
+
+    _REGISTERED_CODECS.pop(str(backend_id), None)
+
+
+def codec_for_context(context: dict[str, Any]) -> Any:
+    """Pick the candidate representation for a session.
+
+    A codec registered for the session's backend id wins. Otherwise LEVER
+    mode iff the derived space advertises levers and none of them is the
     free-form `source_replace` kernel-source lever; everything else
     (including an empty space) stays in SOURCE mode.
     """
 
+    registered = _REGISTERED_CODECS.get(str(context.get("backend_id") or ""))
+    if registered is not None:
+        return registered
     levers = list(context.get("levers") or [])
     if levers and all(
         (lever.get("target") or {}).get("kind") != "source_replace"

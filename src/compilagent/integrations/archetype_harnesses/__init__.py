@@ -23,6 +23,7 @@ from __future__ import annotations
 from compilagent.harness.registry import harness_registry
 
 from .bandit import ArchetypeBanditHarness
+from .candidate_codec import register_codec, unregister_codec
 from .cascade import CascadeConfig, CascadeHarness
 from .evolution import ArchetypeEvolutionHarness
 from .harness import ArchetypeBestOfNHarness, ArchetypeSerialRefinementHarness
@@ -51,4 +52,6 @@ __all__ = [
     "CascadeConfig",
     "CascadeHarness",
     "ExperimentLogPolicy",
+    "register_codec",
+    "unregister_codec",
 ]
