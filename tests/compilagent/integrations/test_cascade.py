@@ -697,3 +697,37 @@ def test_cascade_continuation_skips_seed_round():
     nxt = harness.build_continuation_request(previous, snap)
     assert nxt.extra["cascade_continuation"] is True
     assert nxt.extra["max_candidates"] == 1
+
+
+def test_c2_staged_feedback_in_a_registered_codecs_words():
+    from compilagent.integrations.archetype_harnesses import candidate_codec as cc
+
+    class _AccuracyCodec(cc.SourceCodec):
+        def staged_feedback(self, result, *, incumbent_speedup, history):
+            return f"ACCURACY RATIO {result.get('speedup_vs_baseline')} over {len(history)} trained"
+
+    cc.register_codec("triton_source", _AccuracyCodec())
+    try:
+        session = _FakeSession(
+            run_results=[
+                _result(speedup=1.2, median_ms=0.8, slots_remaining=1),
+                _result(speedup=1.3, slots_remaining=0),
+            ]
+        )
+        record: list[dict[str, Any]] = []
+        harness = CascadeHarness(
+            generate_fn=_scripted_generator(
+                [_module("first = 1"), _module("second = 2")], record
+            )
+        )
+        events = _drive(
+            harness,
+            _request(session.toolset(), max_candidates=2, max_turns=4,
+                     cascade={"disable": ["c1", "c4"]}),
+        )
+        _finished(events)
+    finally:
+        cc.unregister_codec("triton_source")
+    follow_up = record[1]["history"][0][1]
+    assert "ACCURACY RATIO 1.2 over 1 trained" in follow_up
+    assert "Timing history" not in follow_up

@@ -705,9 +705,12 @@ class CascadeHarness(_ArchetypeHarnessBase):
                 incumbent_speedup = float(speedup)
                 accepted_count += 1
 
-            # C2: staged feedback for the next turn.
+            # C2: staged feedback for the next turn. A codec that measures
+            # something other than time (a backend's registered codec) may
+            # state the same staged content in its own words.
             if config.c2_staged_feedback:
-                last_feedback = staged_feedback(
+                codec_staged = getattr(codec, "staged_feedback", None)
+                last_feedback = (codec_staged if callable(codec_staged) else staged_feedback)(
                     result,
                     incumbent_speedup=incumbent_speedup,
                     history=history,
